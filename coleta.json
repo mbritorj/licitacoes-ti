@@ -17,5 +17,8 @@
   "dias_a_frente": 365,
   "dias_entre_coletas_completas": 7,
   "dias_sobreposicao_incremental": 1,
-  "pausa_entre_chamadas_seg": 5
+  "pausa_entre_chamadas_seg": 5,
+  "timeout_chamada_seg": 60,
+  "tempo_max_coleta_min": 100,
+  "falhas_seguidas_para_interromper": 4
 }

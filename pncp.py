@@ -121,29 +121,44 @@ class ParametroRejeitado(RuntimeError):
     pass
 
 
+class PrazoEsgotado(Exception):
+    """O tempo reservado para a coleta acabou; o coletor grava o que já tem."""
+    pass
+
+
 class ClientePNCP:
     """Faz GET com pausa mínima entre chamadas e novas tentativas.
     A pausa existe para respeitar o limite do PNCP (cerca de 12 chamadas por minuto)."""
 
-    def __init__(self, pausa=5.0, tentativas=5):
+    def __init__(self, pausa=5.0, tentativas=5, timeout=60, prazo=None):
         self.pausa = pausa
         self.tentativas = tentativas
+        self.timeout = timeout
+        self.prazo = prazo          # time.time() limite; None = sem limite
         self.chamadas = 0
         self._ultima = 0.0
+
+    def _dormir(self, seg):
+        """Espera respeitando o prazo: se a espera passaria do limite, para antes."""
+        if self.prazo is not None and time.time() + seg >= self.prazo:
+            raise PrazoEsgotado("tempo da coleta esgotado")
+        time.sleep(seg)
 
     def get(self, url, params=None):
         if params:
             url = url + "?" + urllib.parse.urlencode(params)
         espera_429 = 60
         for tentativa in range(1, self.tentativas + 1):
+            if self.prazo is not None and time.time() >= self.prazo:
+                raise PrazoEsgotado("tempo da coleta esgotado")
             intervalo = time.time() - self._ultima
             if intervalo < self.pausa:
-                time.sleep(self.pausa - intervalo)
+                self._dormir(self.pausa - intervalo)
             self._ultima = time.time()
             self.chamadas += 1
             req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
             try:
-                with urllib.request.urlopen(req, timeout=90) as r:
+                with urllib.request.urlopen(req, timeout=self.timeout) as r:
                     if r.status == 204:
                         return None
                     corpo = r.read()
@@ -155,22 +170,22 @@ class ClientePNCP:
                     return None
                 if e.code == 429:
                     log(f"  429 (limite de chamadas), aguardando {espera_429}s")
-                    time.sleep(espera_429)
+                    self._dormir(espera_429)
                     espera_429 = min(espera_429 * 2, 300)
                     continue
                 if e.code in (500, 502, 503, 504):
                     log(f"  HTTP {e.code}, nova tentativa {tentativa}/{self.tentativas}")
-                    time.sleep(15 * tentativa)
+                    self._dormir(10 * tentativa)
                     continue
                 if e.code in (400, 404, 405, 422):
                     raise ParametroRejeitado(f"HTTP {e.code} em {url}: {e.read()[:300]!r}")
                 raise RuntimeError(f"HTTP {e.code} em {url}")
             except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
                 log(f"  erro de rede ({e}), nova tentativa {tentativa}/{self.tentativas}")
-                time.sleep(15 * tentativa)
+                self._dormir(10 * tentativa)
             except json.JSONDecodeError:
                 log(f"  resposta não-JSON, nova tentativa {tentativa}/{self.tentativas}")
-                time.sleep(30)
+                self._dormir(30)
         raise LimiteExcedido(f"falhou após {self.tentativas} tentativas: {url}")
 
     def paginar(self, endpoint, params, max_paginas=None):
