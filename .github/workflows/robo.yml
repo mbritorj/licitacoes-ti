@@ -3,9 +3,9 @@ name: Robô de licitações
 on:
   schedule:
     # horários em UTC: 09:30 = 06:30 em Brasília (todo dia) e 15:30 = 12:30 (dias úteis). Agenda reativada em 07/12
-    - cron: "30 9 * * *"
-    - cron: "30 15 * * 1-5"
-  workflow_dispatch:   # botão "Run workflow" para rodar na hora
+    - cron: "17 8 * * *"      # 05:17 Brasília
+    - cron: "47 10 * * *"     # 07:47 Brasília (reserva)
+    - cron: "23 15 * * 1-5"   # 12:23 Brasília, dias úteis  workflow_dispatch:   # botão "Run workflow" para rodar na hora
     inputs:
       completa:
         description: "Forçar coleta completa (ignora a coleta incremental)"
