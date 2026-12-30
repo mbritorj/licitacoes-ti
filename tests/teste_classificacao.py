@@ -1,7 +1,8 @@
+# Testa a classificação usada na coleta (pncp.py + config.json).
 import json, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from robo import Classificador
+from pncp import Classificador
 cfg = json.loads((Path(__file__).resolve().parent.parent / "config.json").read_text())
 c = Classificador(cfg)
 DEVE_ENTRAR = [
@@ -21,6 +22,22 @@ DEVE_ENTRAR = [
  ("Prestação de serviços de suporte técnico aos usuários de Tecnologia da Informação", "Serviço"),
  ("Contratação de licença da plataforma Burp Suite Professional por 60 meses", "Licença/Software"),
  ("Aquisição de licenças perpétuas dos softwares ZENworks", "Licença/Software"),
+ # produto citado só pelo nome
+ ("Renovação do Kaspersky pelo período de 12 meses", "Licença/Software"),
+ ("Aquisição de Bitdefender GravityZone", "Licença/Software"),
+ ("Aquisição de CorelDRAW 2026", "Licença/Software"),
+ ("Assinatura anual do TeamViewer", "Licença/Software"),
+ ("Assinatura anual AnyDesk", "Licença/Software"),
+ ("Contratação de Power BI Pro", "Licença/Software"),
+ ("Assinatura anual da plataforma Zoom", "Licença/Software"),
+ ("Contratação de serviço de e-mail corporativo", "Licença/Software"),
+ ("Hospedagem e gerenciamento das caixas de correio eletrônico institucionais da Câmara", "Licença/Software"),
+ # produto nosso comprado por SAAE, hospital ou para servidores
+ ("Aquisição de licenças Microsoft 365 para o Serviço Autônomo de Água e Esgoto", "Licença/Software"),
+ ("Licenças Microsoft 365 para o Serviço de Água e Esgoto", "Licença/Software"),
+ ("Contratação de licenças de antivírus para a rede hospitalar", "Licença/Software"),
+ ("Contratação de licenças de antivírus para uso dos servidores municipais", "Licença/Software"),
+ ("Aquisição de switches para o Serviço Autônomo Municipal de Água e Esgoto", "Equipamento"),
 ]
 NAO_DEVE = [
  "Aquisição de medicamentos para a rede municipal de saúde",
@@ -39,6 +56,10 @@ NAO_DEVE = [
  "Locação de contêineres com suporte técnico e transporte",
  "Manutenção preventiva, corretiva e suporte técnico dos sistemas de áudio e vídeo do Plenário",
  "Monitoramento e rastreamento de veículos com software próprio",
+ "Curso de Microsoft Excel para servidores públicos municipais",
+ "Capacitação de servidores municipais em Power BI",
+ "Aquisição de câmera fotográfica com zoom óptico de 30x",
+ "Ampliação do sistema de abastecimento de água e rede de esgoto",
 ]
 falhas = 0
 for txt, cat in DEVE_ENTRAR:

@@ -73,7 +73,7 @@ assert rodar("--base", f"{tmp}/vazio/", "--saida", f"{tmp}/b3", "--completa") ==
 
 # 4. prazo curtíssimo: o que não deu tempo fica com a coleta anterior e a janela incremental não avança
 MODO["v"] = "ok"; CHAMADAS.clear()
-assert rodar("--base", f"{tmp}/b1/", "--saida", f"{tmp}/b4", "--tempo-max-min", "0.0001") == 0
+assert rodar("--base", f"{tmp}/b1/", "--saida", f"{tmp}/b4", "--tempo-max-min", "0.0000001") == 0
 b4 = pncp.ler_json(tmp / "b4" / "G.json.gz")
 assert len(b4["registros"]) == 12 and b4["ultima_sincronizacao"] == b1["ultima_sincronizacao"], b4.get("status")
 
