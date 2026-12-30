@@ -71,6 +71,8 @@ input[type=search]{flex:1;min-width:200px}
 .b.lic{background:var(--violet-soft);color:var(--violet)}
 .b.me{background:var(--warn-soft);color:var(--warn)}
 .b.novo{background:var(--danger-soft);color:var(--danger)}
+.b.alt{background:var(--danger);color:var(--surface)}
+.b.docn{background:var(--info-soft);color:var(--info)}
 .b.fab{background:var(--ink);color:var(--bg)}
 .b.cnae{background:transparent;border:1px dashed var(--ink-3);color:var(--ink-3);font-weight:500}
 .side{text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:2px;min-width:150px}
@@ -115,6 +117,11 @@ input[type=search]{flex:1;min-width:200px}
 .docs summary{cursor:pointer;color:var(--accent);font-weight:600;list-style:none}
 .docs summary::-webkit-details-marker{display:none}
 .docs details[open] .mais{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:4px;flex-basis:100%}
+.alts{margin-top:8px;font-size:13px;color:var(--ink-2)}
+.alts summary{cursor:pointer;font-weight:600;color:var(--ink)}
+.alts ul{margin:4px 0 0;padding-left:18px}
+.alts li{overflow-wrap:anywhere}
+.alts a{color:var(--accent)}
 .docs .vazio{color:var(--ink-3);font-size:12.5px}
 .marca{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .mk{font:inherit;font-size:12.5px;font-weight:600;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);border-radius:999px;padding:3px 10px;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
@@ -181,11 +188,12 @@ footer{margin-top:28px;font-size:12px;color:var(--ink-3)}
         <option value="7">Até 7 dias</option><option value="15">Até 15 dias</option><option value="30">Até 30 dias</option>
       </select>
       <select id="ord" aria-label="Ordenar">
-        <option value="enc">Encerramento mais próximo</option><option value="pub">Publicação mais recente</option>
+        <option value="enc">Encerramento mais próximo</option><option value="pub">Publicação mais recente</option><option value="alt">Alteração mais recente</option>
         <option value="valor_d">Maior valor</option><option value="valor_a">Menor valor</option>
       </select>
       <label class="toggle"><input type="checkbox" id="fme"> Só ME/EPP</label>
       <label class="toggle"><input type="checkbox" id="fnovo"> Só novas</label>
+      <label class="toggle"><input type="checkbox" id="falt"> Só com edital alterado</label>
       <label class="toggle"><input type="checkbox" id="fcnae"> Só aderentes ao CNAE atual</label>
       <label class="toggle"><input type="checkbox" id="fpeq"> Só municípios pequenos do RJ</label>
       <select id="fmarca" aria-label="Minha análise">
@@ -237,7 +245,7 @@ footer{margin-top:28px;font-size:12px;color:var(--ink-3)}
 
 <script>
 const CATS = {"Serviço":"serv","Equipamento":"equip","Licença/Software":"lic"};
-const S = {q:"", cats:new Set(), ufs:new Set(), mod:"", prazo:"", ord:"enc", me:false, novo:false, cnae:false, peq:false, marca:""};
+const S = {q:"", cats:new Set(), ufs:new Set(), mod:"", prazo:"", ord:"enc", me:false, novo:false, alt:false, cnae:false, peq:false, marca:""};
 // Marcações da análise: ficam só neste navegador (localStorage), chave = número de controle do PNCP.
 // st: "ana" (analisada), "int" (interesse em participar), "des" (descartada)
 let MARCAS = {};
@@ -250,6 +258,7 @@ function carregarMarcas(){
 }
 function gravarMarcas(){ try{ localStorage.setItem(MARCA_KEY, JSON.stringify(MARCAS)); return true; }catch(e){ return false; } }
 const stDe = i => (i && MARCAS[i.id] && MARCAS[i.id].st) || "";
+const ALT_EDITAL = new Set(["edital","prazo","valor"]);   // o resto é esclarecimento, impugnação ou outro documento
 let DATA = null, ITENS = [], PREF = null, PEQ = new Map();
 const PS = {q:"", reg:""};
 const ALIAS = {"trajano de morais":"trajano de moraes", "comendador levy gasparian":"comendador levy gasparian"};
@@ -294,7 +303,8 @@ function enriquecer(i){
   const me = i.beneficio==="Exclusiva ME/EPP" || i.beneficio==="Parcial ME/EPP" || i.me_epp_texto || (vn!=null && vn<=limite);
   const hoje = DATA.atualizado_em ? DATA.atualizado_em.slice(0,10) : "";
   return {...i, _enc:enc, _dias:dias, _me:me, _novo:i.primeiro_visto===hoje,
-    _aderente:(i.categorias||[]).includes("Serviço"),
+    _aderente:(i.categorias||[]).includes("Serviço") || ((i.categorias||[]).includes("Licença/Software") && !(i.categorias||[]).includes("Equipamento")),
+    _alt:(i.alteracoes||[]).some(a => ALT_EDITAL.has(a.tipo)), _altem:((i.alteracoes||[])[0]||{}).em||"",
     _peq:i.uf==="RJ" && PEQ.has(chaveMun(i.municipio)),
     _busca:norm([i.objeto,i.orgao,i.unidade,i.municipio,i.uf,(i.termos||[]).join(" "),(i.fabricantes||[]).join(" "),(i.arquivos||[]).map(a=>a.titulo).join(" ")].join(" "))};
 }
@@ -316,10 +326,10 @@ function filtrar(){
     (!S.ufs.size || S.ufs.has(i.uf)) &&
     (!S.mod || i.modalidade===S.mod) &&
     (!S.prazo || (i._dias!=null && i._dias <= Number(S.prazo))) &&
-    (!S.me || i._me) && (!S.novo || i._novo) && (!S.cnae || i._aderente) && (!S.peq || i._peq) &&
+    (!S.me || i._me) && (!S.novo || i._novo) && (!S.alt || i._alt) && (!S.cnae || i._aderente) && (!S.peq || i._peq) &&
     (!S.marca || (S.marca==="nao" ? !stDe(i) : S.marca==="-des" ? stDe(i)!=="des" : stDe(i)===S.marca))
   );
-  const k = {enc:(a,b)=>(a._enc||Infinity)-(b._enc||Infinity), pub:(a,b)=>(b.publicacao||"").localeCompare(a.publicacao||""),
+  const k = {enc:(a,b)=>(a._enc||Infinity)-(b._enc||Infinity), pub:(a,b)=>(b.publicacao||"").localeCompare(a.publicacao||""), alt:(a,b)=>b._altem.localeCompare(a._altem),
              valor_d:(a,b)=>(valorNum(b)??-1)-(valorNum(a)??-1), valor_a:(a,b)=>(valorNum(a)??Infinity)-(valorNum(b)??Infinity)}[S.ord];
   return r.sort(k);
 }
@@ -344,6 +354,19 @@ function docsTxt(i){
   return `<div class="docs"><span class="lbl">Arquivos (${i.arquivos.length})</span>${prim}${resto.length?`<details><summary>+${resto.length} arquivo${resto.length>1?"s":""}</summary><div class="mais">${resto.map(docLink).join("")}</div></details>`:""}</div>`;
 }
 
+// o que mudou desde que o robô viu a contratação pela primeira vez
+function altTxt(i){
+  const l = i.alteracoes||[]; if(!l.length) return "";
+  const dia = s => (s||"").slice(0,10).split("-").reverse().join("/");
+  const linha = a => {
+    if(a.tipo==="prazo") return `prazo passou de ${fmtD(parseD(a.de))} para <b>${fmtD(parseD(a.para))}</b>`;
+    if(a.tipo==="valor") return `valor estimado passou de ${fmtBRL(a.de)} para <b>${fmtBRL(a.para)}</b>`;
+    const rot = a.tipo==="edital" ? "edital ou anexo" : a.tipo==="consulta" ? "esclarecimento ou impugnação" : "documento";
+    return `${rot}: <a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.titulo)} ↓</a>`;
+  };
+  return `<details class="alts"${i._alt?" open":""}><summary>O que mudou (${l.length})</summary><ul>${l.map(a=>`<li>${dia(a.em)}: ${linha(a)}</li>`).join("")}</ul></details>`;
+}
+
 function card(i){
   const urg = i._dias!=null && i._dias <= 3;
   const cats = (i.categorias||[]).map(c => `<span class="b ${CATS[c]||""}">${esc(c)}</span>`).join("");
@@ -352,7 +375,7 @@ function card(i){
           : i.beneficio==="Parcial ME/EPP" ? '<span class="b me">Cota/itens ME/EPP</span>'
           : i.me_epp_texto ? '<span class="b me">ME/EPP (texto)</span>'
           : (i._me ? '<span class="b me">Até limite ME/EPP</span>' : "");
-  const cnae = i._aderente ? "" : '<span class="b cnae" title="Fornecimento de bens/licenças exige CNAE de comércio, que a ISAKMP ainda não tem">exige CNAE de comércio</span>';
+  const cnae = i._aderente ? "" : '<span class="b cnae" title="Fornecimento de equipamentos exige CNAE de comércio, que a ISAKMP ainda não tem">exige CNAE de comércio</span>';
   const st = stDe(i), mk = MARCAS[i.id];
   const botoes = Object.entries(MARCA_INFO).map(([k,[rot,ic]]) =>
     `<button class="mk m-${k}" type="button" data-mk="${k}" data-id="${esc(i.id)}" aria-pressed="${st===k}"><span class="ic" aria-hidden="true">${ic}</span>${st===k && k==="des" ? "Descartada" : rot}</button>`).join("");
@@ -361,7 +384,8 @@ function card(i){
     <div>
       <p class="obj">${esc(i.objeto)}</p>
       <div class="org">${esc(i.orgao)}${i.unidade && i.unidade!==i.orgao ? " · "+esc(i.unidade):""} · ${esc(i.municipio||"")}/${esc(i.uf||"")}</div>
-      <div class="badges">${i._novo?'<span class="b novo">NOVA</span>':""}${cats}${fabs}${me}<span class="b">${esc(i.modalidade||"")}${i.numero?" "+esc(i.numero):""}</span>${i.srp?'<span class="b">SRP</span>':""}${i._peq?'<span class="b peq" title="Município do RJ com até 20 mil habitantes">Município pequeno</span>':""}${cnae}</div>
+      <div class="badges">${i._novo?'<span class="b novo">NOVA</span>':""}${i._alt?'<span class="b alt">EDITAL ALTERADO</span>':(i.alteracoes||[]).length?'<span class="b docn">Novos documentos</span>':""}${cats}${fabs}${me}<span class="b">${esc(i.modalidade||"")}${i.numero?" "+esc(i.numero):""}</span>${i.srp?'<span class="b">SRP</span>':""}${i._peq?'<span class="b peq" title="Município do RJ com até 20 mil habitantes">Município pequeno</span>':""}${cnae}</div>
+      ${altTxt(i)}
       ${docsTxt(i)}
       <div class="marca" role="group" aria-label="Minha análise">${botoes}${quando}</div>
       <div class="links">${i.link_pncp?`<a href="${esc(i.link_pncp)}" target="_blank" rel="noopener">Ver no PNCP ↗</a>`:""}${i.link_origem?`<a href="${esc(i.link_origem)}" target="_blank" rel="noopener">Portal da disputa ↗</a>`:""}</div>
@@ -453,7 +477,7 @@ function exportarCSV(){
 
 function ligar(){
   $("q").value = S.q; $("fmod").value = S.mod; $("fprazo").value = S.prazo; $("ord").value = S.ord;
-  $("fme").checked = S.me; $("fnovo").checked = S.novo; $("fcnae").checked = S.cnae; $("fpeq").checked = S.peq; $("fmarca").value = S.marca||"";
+  $("fme").checked = S.me; $("fnovo").checked = S.novo; $("falt").checked = S.alt; $("fcnae").checked = S.cnae; $("fpeq").checked = S.peq; $("fmarca").value = S.marca||"";
   $("fmarca").onchange = e => { S.marca = e.target.value; render(); };
   $("mexp").onclick = exportarMarcas;
   $("mimp").onchange = e => { if(e.target.files[0]) importarMarcas(e.target.files[0]); e.target.value = ""; };
@@ -463,10 +487,11 @@ function ligar(){
   $("ord").onchange = e => { S.ord = e.target.value; render(); };
   $("fme").onchange = e => { S.me = e.target.checked; render(); };
   $("fnovo").onchange = e => { S.novo = e.target.checked; render(); };
+  $("falt").onchange = e => { S.alt = e.target.checked; render(); };
   $("fcnae").onchange = e => { S.cnae = e.target.checked; render(); };
   $("fpeq").onchange = e => { S.peq = e.target.checked; render(); };
   $("csv").onclick = exportarCSV;
-  $("limpar").onclick = () => { Object.assign(S,{q:"",mod:"",prazo:"",ord:"enc",me:false,novo:false,cnae:false,peq:false,marca:""}); S.cats.clear(); S.ufs.clear(); montarFiltros(); ligar(); render(); };
+  $("limpar").onclick = () => { Object.assign(S,{q:"",mod:"",prazo:"",ord:"enc",me:false,novo:false,alt:false,cnae:false,peq:false,marca:""}); S.cats.clear(); S.ufs.clear(); montarFiltros(); ligar(); render(); };
   document.querySelectorAll(".kpi").forEach(k => k.onclick = () => {
     Object.assign(S,{prazo:"",me:false,novo:false});
     if(k.dataset.kpi==="novas") S.novo = true;
