@@ -2,10 +2,10 @@ name: Robô de licitações
 
 on:
   schedule:
-    # horários em UTC (Brasília = UTC-3), fora da hora cheia para o GitHub não atrasar
-    - cron: "17 8 * * *"      # 05:17 Brasília, todo dia
-    - cron: "47 10 * * *"     # 07:47 Brasília, reserva
-    - cron: "23 15 * * 1-5"   # 12:23 Brasília, dias úteis
+    # O GitHub atrasa os horários agendados em várias horas. Por isso o robô tenta a cada
+    # meia hora, e o job "decidir" só segue quando há coleta pendente. Os horários de
+    # coleta (Brasília) ficam em coleta.json, "horarios_coleta".
+    - cron: "13,43 * * * *"
   workflow_dispatch:          # botão "Run workflow" para rodar na hora
     inputs:
       completa:
@@ -19,14 +19,55 @@ permissions:
   id-token: write
 
 concurrency:
-  group: robo-licitacoes
+  # execução manual fica em grupo próprio, para uma tentativa agendada não tomar o lugar dela na fila
+  group: robo-licitacoes-${{ github.event_name }}
   cancel-in-progress: false
 
 env:
   SITE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
 
 jobs:
+  decidir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      rodar: ${{ steps.agenda.outputs.rodar }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verificar se há coleta pendente
+        id: agenda
+        run: python agenda.py --anterior "$SITE_URL/data.json" --evento "${{ github.event_name }}"
+
+  # O GitHub desliga o agendamento de repositório público sem atividade há 60 dias.
+  # Depois de 30 dias sem commit, grava a data em .github/atividade.txt.
+  manter-ativo:
+    needs: decidir
+    if: ${{ needs.decidir.outputs.rodar == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Registrar atividade se o último commit tiver mais de 30 dias
+        run: |
+          dias=$(( ( $(date +%s) - $(git log -1 --format=%ct) ) / 86400 ))
+          echo "Último commit há $dias dias"
+          if [ "$dias" -ge 30 ]; then
+            date -u +%Y-%m-%d > .github/atividade.txt
+            git config user.name "robo-licitacoes"
+            git config user.email "actions@users.noreply.github.com"
+            git add .github/atividade.txt
+            git commit -m "Mantém o agendamento ativo"
+            git push
+          fi
+
   teste:
+    needs: decidir
+    if: ${{ needs.decidir.outputs.rodar == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -39,6 +80,8 @@ jobs:
           python tests/teste_classificacao.py
           python tests/teste_fluxo.py
           python tests/teste_falhas.py
+          python tests/teste_alteracoes.py
+          python tests/teste_agenda.py
 
   coleta:
     needs: teste
@@ -92,7 +135,11 @@ jobs:
 
   publicar:
     needs: painel
+    if: ${{ always() && needs.painel.result == 'success' }}
     runs-on: ubuntu-latest
+    concurrency:
+      group: publicar-painel
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
