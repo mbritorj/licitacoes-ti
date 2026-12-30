@@ -129,6 +129,8 @@ def main():
                 item["orcamento_sigiloso"] = antigo.get("orcamento_sigiloso")
                 item["arquivos"] = antigo.get("arquivos")
                 item["arquivos_em"] = antigo.get("arquivos_em")
+                item["alteracoes"] = pncp.juntar_alteracoes(
+                    antigo.get("alteracoes"), pncp.comparar_dados(antigo, item, inicio.isoformat(timespec="seconds")))
             itens[item["id"]] = item
 
         cliente = pncp.ClientePNCP(pausa=float(cfg.get("pausa_entre_chamadas_seg", 5)))
@@ -151,13 +153,12 @@ def main():
                 if n % 50 == 0:
                     log(f"  {n}/{len(pendentes)}")
 
-        # documentos publicados no PNCP (edital, TR, anexos): consulta as contratações novas
+        # documentos publicados no PNCP (edital, TR, anexos): consulta as contratações novas,
+        # as atualizadas no PNCP depois da última leitura (edital retificado, esclarecimento...)
         # e, a cada 12 horas, as que ainda estavam sem nenhum arquivo
         if cfg.get("buscar_arquivos", True) and not args.offline:
             corte = (inicio - timedelta(hours=12)).isoformat(timespec="seconds")
-            pend_arq = [i for i in itens.values()
-                        if i.get("arquivos") is None
-                        or (not i.get("arquivos") and (i.get("arquivos_em") or "") < corte)]
+            pend_arq = [i for i in itens.values() if pncp.precisa_ler_arquivos(i, corte)]
             pend_arq.sort(key=lambda i: i.get("encerramento") or "9999")
             limite = int(cfg.get("max_consultas_arquivos", 0) or 0)
             total_arq = len(pend_arq)
@@ -167,6 +168,10 @@ def main():
             for n, item in enumerate(pend_arq, 1):
                 arqs = pncp.consultar_arquivos(cliente, item)
                 if arqs is not None:
+                    novos = [{"em": d.get("data") or hoje_iso, "tipo": pncp.tipo_do_documento(d),
+                              "titulo": d["titulo"], "url": d["url"]}
+                             for d in pncp.documentos_novos(item.get("arquivos"), item.get("arquivos_em"), arqs)]
+                    item["alteracoes"] = pncp.juntar_alteracoes(item.get("alteracoes"), novos)
                     item["arquivos"] = arqs
                     item["arquivos_em"] = agora().isoformat(timespec="seconds")
                 if n % 50 == 0:

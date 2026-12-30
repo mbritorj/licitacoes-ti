@@ -6,8 +6,9 @@ Consulta todo dia o PNCP (Portal Nacional de Contratações Públicas), separa a
 - Modalidades: pregão eletrônico e presencial, concorrência eletrônica e dispensa.
 - Classificação por palavras-chave no objeto: **Serviço**, **Equipamento** e **Licença/Software**.
 - Para cada licitação encontrada, o robô lê os itens no PNCP e marca se há participação exclusiva ou cota para ME/EPP.
-- Licitações só de equipamento ou licença aparecem com o aviso "exige CNAE de comércio", porque a ISAKMP ainda não tem esses códigos. O filtro "Só aderentes ao CNAE atual" esconde essas.
-- Roda no GitHub Actions às 06:30 (todo dia) e às 12:30 (dias úteis). Uma execução leva de 15 a 40 minutos, porque a API do PNCP limita a cerca de 12 chamadas por minuto.
+- Licitações com equipamento e sem serviço aparecem com o aviso "exige CNAE de comércio", porque a ISAKMP ainda não tem esses códigos. O filtro "Só aderentes ao CNAE atual" esconde essas. Licenças não recebem o aviso.
+- Quando o PNCP indica atualização, o robô relê os documentos da contratação e mostra o que mudou: edital ou anexo novo, prazo e valor ("EDITAL ALTERADO") ou só esclarecimentos e impugnações ("Novos documentos").
+- Coleta às 5h, 12h e 17h nos dias úteis e às 5h no fim de semana. O GitHub atrasa os horários agendados, então o workflow tenta a cada meia hora e o `agenda.py` só libera quando há coleta pendente. Os horários ficam em `coleta.json`, em `horarios_coleta`.
 
 ## Instalação (uma vez, uns 15 minutos)
 
@@ -27,6 +28,8 @@ Tudo fica em `config.json`, que dá para editar direto no site do GitHub (ícone
 - `modalidades`: códigos do PNCP (4 concorrência eletrônica, 5 concorrência presencial, 6 pregão eletrônico, 7 pregão presencial, 8 dispensa, 12 credenciamento).
 - `categorias`: termos de busca de cada tipo, com peso. Peso 3 basta para incluir a licitação; pesos 1 e 2 precisam somar com outro termo.
 - `exclusoes`: termos que derrubam falsos positivos (ex.: "rede de esgoto", "capacitação de servidores").
+- `termos_protegidos`: produtos que, citados pelo nome, suspendem as exclusões (ex.: licença Microsoft para hospital). Não vale para curso ou capacitação (`protecao_nao_vale`).
+- `trechos_ignorados_nas_exclusoes`: nomes de órgãos que não devem acionar as exclusões (ex.: serviço autônomo de água e esgoto).
 - `fabricantes_destaque`: aparecem com etiqueta própria no painel (Cisco, Nokia, Huawei etc.).
 - `valor_limite_me_epp`: valor até o qual a licitação é marcada como faixa de ME/EPP (R$ 80 mil, art. 48 da LC 123).
 
@@ -37,7 +40,7 @@ Depois de mexer nos termos, rode o workflow manualmente para ver o efeito. O tes
 - A classificação olha o texto do objeto. Objeto genérico ("aquisição de material permanente") sem palavra de TI pode ficar de fora; objeto com termo de TI usado em outro sentido pode entrar. Ajuste os termos conforme aparecerem casos.
 - Só entram licitações publicadas no PNCP. Estatais regidas pela Lei 13.303 (Petrobras, por exemplo) muitas vezes publicam só no portal próprio.
 - O PNCP às vezes fica fora do ar ou devolve erro. Nesse caso o painel mostra "coleta parcial" ou "última coleta falhou" e mantém os dados anteriores daquela UF e modalidade.
-- O GitHub pode desativar workflows agendados de repositórios sem atividade por 60 dias. Se o painel parar de atualizar, entre na aba Actions e reative.
+- O GitHub desativa workflows agendados de repositórios públicos sem atividade por 60 dias. Depois de 30 dias sem commit, o job `manter-ativo` grava a data em `.github/atividade.txt`. Se mesmo assim o painel parar de atualizar, entre na aba Actions e reative.
 
 ## Rodar no computador (opcional)
 

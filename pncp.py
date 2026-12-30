@@ -26,7 +26,7 @@ except Exception:  # pragma: no cover
 API = "https://pncp.gov.br/api/consulta/v1"
 API_ITENS = "https://pncp.gov.br/api/pncp/v1/orgaos/{cnpj}/compras/{ano}/{seq}/itens"
 API_ARQUIVOS = "https://pncp.gov.br/api/pncp/v1/orgaos/{cnpj}/compras/{ano}/{seq}/arquivos"
-MAX_ARQUIVOS = 20
+MAX_ARQUIVOS = 60
 USER_AGENT = "robo-licitacoes/2.0 (consulta publica; github.com/mbritorj)"
 
 REGIOES = {
@@ -248,6 +248,10 @@ class Classificador:
             for nome, termos in cfg["categorias"].items()
         }
         self.exclusoes = [(re.compile(p), int(w)) for p, w in cfg.get("exclusoes", [])]
+        # opcionais: produto citado pelo nome suspende as exclusões; nome de órgão não as aciona
+        self.protegidos = [re.compile(p) for p in cfg.get("termos_protegidos", [])]
+        self.sem_protecao = [re.compile(p) for p in cfg.get("protecao_nao_vale", [])]
+        self.ignorados = [re.compile(p) for p in cfg.get("trechos_ignorados_nas_exclusoes", [])]
         fabs = cfg.get("fabricantes_destaque", [])
         self.fabricantes = [(f, re.compile(r"\b" + re.escape(normalizar(f)) + r"\b")) for f in fabs]
         self.rx_servico = re.compile(cfg["padrao_servico"]) if cfg.get("padrao_servico") else None
@@ -267,8 +271,13 @@ class Classificador:
                     cats[nome] = max(cats.get(nome, 0), peso)
                     pontos_cat[nome] = pontos_cat.get(nome, 0) + peso
         vetos, pontos_veto = [], 0
-        for rx, peso in self.exclusoes:
-            m = rx.search(texto)
+        protegido = (any(rx.search(texto) for rx in self.protegidos)
+                     and not any(rx.search(texto) for rx in self.sem_protecao))
+        texto_exc = texto
+        for rx in self.ignorados:
+            texto_exc = rx.sub(" ", texto_exc)
+        for rx, peso in ([] if protegido else self.exclusoes):
+            m = rx.search(texto_exc)
             if m:
                 pontos_veto += peso
                 vetos.append(m.group(0))
@@ -365,6 +374,8 @@ def montar_item(reg, cls, hoje_iso):
         "orcamento_sigiloso": None,
         "arquivos": None,
         "arquivos_em": None,
+        "atualizado_pncp": reg.get("dataAtualizacaoGlobal") or reg.get("dataAtualizacao"),
+        "alteracoes": [],
         "link_pncp": link_pncp,
         "link_origem": reg.get("linkSistemaOrigem"),
         "_cnpj": cnpj,
@@ -407,6 +418,62 @@ def consultar_arquivos(cliente, item):
     for d in saida:
         d.pop("seq", None)
     return saida[:MAX_ARQUIVOS]
+
+
+RX_DOC_CONSULTA = re.compile(r"esclarec|impugna|questiona|recurso|resposta|parecer|comunicacao interna|jornal")
+RX_DOC_EDITAL = re.compile(r"edital|aviso|termo de referencia|\btr\b|retific|errata|republic|adiament|prorrog|"
+                           r"alterad|suspens|anexo|planilha|projeto basico|minuta")
+MAX_ALTERACOES = 12
+
+
+def tipo_do_documento(doc):
+    """"edital" (edital, TR, anexo, retificação, adiamento), "consulta" (esclarecimento,
+    impugnação e respostas) ou "documento"."""
+    titulo = normalizar(re.sub(r"[_\-.]+", " ", doc.get("titulo") or ""))
+    if RX_DOC_CONSULTA.search(titulo):
+        return "consulta"
+    if RX_DOC_EDITAL.search(titulo) or RX_DOC_EDITAL.search(normalizar(doc.get("tipo"))):
+        return "edital"
+    return "documento"
+
+
+def precisa_ler_arquivos(item, corte_vazio):
+    """Contratação nova, ainda sem arquivo publicado (nova tentativa depois de `corte_vazio`)
+    ou atualizada no PNCP depois da última leitura."""
+    if item.get("arquivos") is None:
+        return True
+    lido = item.get("arquivos_em") or ""
+    if not item["arquivos"] and lido < corte_vazio:
+        return True
+    return (item.get("atualizado_pncp") or "") > lido
+
+
+def documentos_novos(antes, lido_em, agora_lista):
+    """Documentos que não estavam na leitura anterior. O que tem data anterior ao dia daquela
+    leitura fica de fora: já existia e só não cabia na lista guardada."""
+    if antes is None:
+        return []
+    conhecidos = {d.get("url") for d in antes}
+    dia = (lido_em or "")[:10]
+    return [d for d in agora_lista if d["url"] not in conhecidos and (not d.get("data") or d["data"] >= dia)]
+
+
+def comparar_dados(antigo, item, quando):
+    """Mudanças de prazo e de valor entre a coleta anterior e a atual."""
+    saida = []
+    for campo, nome in (("encerramento", "prazo"), ("valor", "valor")):
+        de, para = antigo.get(campo), item.get(campo)
+        if campo == "encerramento":
+            mudou = bool(de and para and parse_data(de) != parse_data(para))
+        else:
+            mudou = de is not None and para is not None and de != para
+        if mudou:
+            saida.append({"em": quando, "tipo": nome, "de": de, "para": para})
+    return saida
+
+
+def juntar_alteracoes(antigas, novas):
+    return sorted((antigas or []) + novas, key=lambda a: a.get("em") or "", reverse=True)[:MAX_ALTERACOES]
 
 
 def consultar_itens(cliente, item):

@@ -1,4 +1,5 @@
 {
+  "_comentario_exclusoes": "Se o objeto cita um produto de 'termos_protegidos' (ex.: Microsoft, Kaspersky), as exclusões não se aplicam, salvo quando o objeto é curso ou capacitação ('protecao_nao_vale'). 'trechos_ignorados_nas_exclusoes' são nomes de órgãos (ex.: serviço autônomo de água e esgoto) que não devem acionar as exclusões.",
   "_comentario": "Configuração do robô. Termos são expressões regulares aplicadas ao objeto da licitação já em minúsculas e sem acentos. Peso 3 = termo forte (sozinho já qualifica); peso 1 ou 2 = termo fraco (precisa somar com outro). Uma licitação entra no painel quando a soma dos pesos chega em pontuacao_minima. Ajuste de 18/10/2026 após a primeira coleta real: 'suporte técnico' e 'software' sozinhos passaram a peso 2 e entraram exclusões para relógio de ponto, painel de LED, raio-X, áudio e vídeo, rastreamento de veículos e impressão. Em 23/10/2026 a coleta passou a ser compartilhada (coletor.py + coleta.json, por grupos de UFs em paralelo). Este arquivo só define a classificação e a abrangência do painel da ISAKMP: 'ufs' = UFs consideradas ('todas' ou lista); 'ufs_por_categoria' restringe categorias a algumas UFs; 'ufs_foco' vale para licitações que entram só pelo nome do fabricante.",
   "ufs": "todas",
   "ufs_foco": [
@@ -244,9 +245,39 @@
       [
         "licenciamento",
         1
+      ],
+      [
+        "kaspersky|bitdefender|\\bcorel\\b|corel ?draw|team ?viewer|any ?desk|power ?bi\\b|power ?apps|power ?automate",
+        3
+      ],
+      [
+        "acesso remoto.{0,40}(software|licenca|assinatura|ferramenta|solucao)|(software|licencas?|assinaturas?|ferramentas?|solucao|plataforma).{0,40}acesso remoto",
+        3
+      ],
+      [
+        "\\bzoom (workplace|meetings?|pro|business|webinars?|events|one|rooms?|video)\\b|(licencas?|assinaturas?|subscric(ao|oes)|plataforma|software|aplicativo).{0,40}\\bzoom\\b",
+        3
+      ],
+      [
+        "(licencas?|assinaturas?|plataforma|software|servicos?).{0,40}(video ?conferencia|web ?conferencia)",
+        3
+      ],
+      [
+        "\\be-?mails? (corporativ|institucion|profission)|(contas?|caixas?|servicos?|hospedagem|solucao|provedor) de e-?mails?|correios? eletronicos? (corporativ|institucion)|(contas?|caixas?|servicos?|hospedagem|solucao|solucao corporativa) de correios? eletronicos?",
+        3
       ]
     ]
   },
+  "termos_protegidos": [
+    "microsoft|office 365|\\bm365\\b|windows server|sql server|power ?bi\\b|kaspersky|bitdefender|antivirus|google workspace|corel ?draw|team ?viewer|any ?desk|\\badobe\\b|autocad|autodesk|vmware|veeam"
+  ],
+  "protecao_nao_vale": [
+    "^.{0,80}\\b(cursos?|capacitacao|treinamentos?)\\b"
+  ],
+  "trechos_ignorados_nas_exclusoes": [
+    "\\b(servicos?|departamento|superintendencia|autarquia|instituto) (autonomos? |municipa(l|is) |intermunicipa(l|is) )+de (abastecimento de )?(agua|saneamento)( basico| ambiental)?((,| e| e de) (agua|esgotos?|saneamento)( sanitario| basico)?)*",
+    "\\bcompanhia (\\w+ ){0,3}de (agua|saneamento)( basico| ambiental)?((,| e) (esgotos?|saneamento))*"
+  ],
   "fabricantes_destaque": [
     "cisco",
     "meraki",
