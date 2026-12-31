@@ -58,4 +58,25 @@ assert len(r[1]["arquivos"]) == 3
 lidos.clear()
 r2 = rodar(tmp / "s1" / "data.json", tmp / "s2")
 assert lidos == [] and r2[1]["alteracoes"] == r[1]["alteracoes"], (lidos, r2[1]["alteracoes"])
+# tipos de documento vistos no PNCP
+for titulo, esperado in [
+    ("3 -Termo de Retificacao do Edital - Autoridades competentes.pdf", "edital"),
+    ("2 - Manifestacao tecnica quanto a inclusao da exigencia.pdf", "consulta"),
+    ("Pedido de Esclarecimento - Starlink.pdf", "consulta"),
+    ("REPUBLICACAO_EDITAL_E_0882026", "edital"),
+    ("Publica__o_Prorroga__o_PE_386_2026.pdf", "edital"),
+    ("PUBLICACAO EM JORNAL DE GRANDE CIRCULACAO", "documento"),
+    ("Decisao Autoridade Competente - Impugnacao.pdf", "consulta"),
+    ("Aviso_de_Adiamento.pdf", "edital")]:
+    assert pncp.tipo_do_documento({"titulo": titulo, "tipo": "Edital"}) == esperado, titulo
+
+# caso de Ipuã: retificação do edital seguida de muitos esclarecimentos não pode sumir da lista
+ret = {"em": "2026-12-21", "tipo": "edital", "titulo": "Retificação", "url": "r"}
+consultas = [{"em": f"2026-12-{22 + n % 8}", "tipo": "consulta", "titulo": "Resposta", "url": f"c{n}"} for n in range(20)]
+l = pncp.juntar_alteracoes([ret], consultas)
+assert len(l) == pncp.MAX_ALTERACOES and ret in l
+cheio = {"primeiro_visto": "2026-12-09", "alteracoes": consultas[:12], "arquivos": [
+    {"titulo": "Edital.pdf", "tipo": "Edital", "url": "e", "data": "2026-12-08"},
+    {"titulo": "3 -Termo de Retificacao do Edital", "tipo": "Edital", "url": "r", "data": "2026-12-21"}]}
+assert [a["url"] for a in pncp.alteracoes_perdidas(cheio)] == ["r"]
 print("ALTERACOES OK")
