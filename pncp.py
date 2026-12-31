@@ -420,7 +420,9 @@ def consultar_arquivos(cliente, item):
     return saida[:MAX_ARQUIVOS]
 
 
-RX_DOC_CONSULTA = re.compile(r"esclarec|impugna|questiona|recurso|resposta|parecer|comunicacao interna|jornal")
+RX_DOC_CONSULTA = re.compile(r"esclarec|impugna|questiona|recurso|resposta|manifestacao|pedido|decisao")
+RX_DOC_OUTRO = re.compile(r"parecer|comunicacao interna|jornal|publicac|oficio|portaria")
+RX_DOC_RETIFICA = re.compile(r"(termo|aviso|edital).{0,30}(retific|republic|adiament|prorrog|suspens|alterad)|errata|republicacao")
 RX_DOC_EDITAL = re.compile(r"edital|aviso|termo de referencia|\btr\b|retific|errata|republic|adiament|prorrog|"
                            r"alterad|suspens|anexo|planilha|projeto basico|minuta")
 MAX_ALTERACOES = 12
@@ -432,6 +434,10 @@ def tipo_do_documento(doc):
     titulo = normalizar(re.sub(r"[_\-.]+", " ", doc.get("titulo") or ""))
     if RX_DOC_CONSULTA.search(titulo):
         return "consulta"
+    if RX_DOC_RETIFICA.search(titulo):
+        return "edital"
+    if RX_DOC_OUTRO.search(titulo) and not re.search(r"prorrog|adiament|retific", titulo):
+        return "documento"
     if RX_DOC_EDITAL.search(titulo) or RX_DOC_EDITAL.search(normalizar(doc.get("tipo"))):
         return "edital"
     return "documento"
@@ -472,8 +478,31 @@ def comparar_dados(antigo, item, quando):
     return saida
 
 
+ALTERA_EDITAL = ("edital", "prazo", "valor")
+
+
 def juntar_alteracoes(antigas, novas):
-    return sorted((antigas or []) + novas, key=lambda a: a.get("em") or "", reverse=True)[:MAX_ALTERACOES]
+    """Mais recentes primeiro. Acima do limite, saem antes os esclarecimentos e outros
+    documentos: mudança de edital, prazo ou valor não pode sumir atrás deles."""
+    todas = sorted((antigas or []) + novas, key=lambda a: a.get("em") or "", reverse=True)
+    if len(todas) <= MAX_ALTERACOES:
+        return todas
+    principais = [a for a in todas if a.get("tipo") in ALTERA_EDITAL][:MAX_ALTERACOES]
+    demais = [a for a in todas if a.get("tipo") not in ALTERA_EDITAL][:MAX_ALTERACOES - len(principais)]
+    return sorted(principais + demais, key=lambda a: a.get("em") or "", reverse=True)
+
+
+def alteracoes_perdidas(item):
+    """Recupera mudança de edital que ficou fora da lista cheia (versão de 30/12/2026):
+    documento de edital publicado depois que a contratação entrou no painel."""
+    lista = item.get("alteracoes") or []
+    if len(lista) < MAX_ALTERACOES:
+        return []
+    conhecidos = {a.get("url") for a in lista}
+    return [{"em": d["data"], "tipo": "edital", "titulo": d["titulo"], "url": d["url"]}
+            for d in item.get("arquivos") or []
+            if (d.get("data") or "") > (item.get("primeiro_visto") or "9999")
+            and d["url"] not in conhecidos and tipo_do_documento(d) == "edital"]
 
 
 def consultar_itens(cliente, item):

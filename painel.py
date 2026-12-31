@@ -177,6 +177,16 @@ def main():
                 if n % 50 == 0:
                     log(f"  {n}/{len(pend_arq)}")
 
+        for item in itens.values():
+            for a in item.get("alteracoes") or []:      # reclassifica com a regra atual
+                if a.get("titulo"):
+                    a["tipo"] = pncp.tipo_do_documento(
+                        {"titulo": a["titulo"], "tipo": next((d.get("tipo") for d in item.get("arquivos") or []
+                                                              if d.get("url") == a.get("url")), "")})
+            perdidas = pncp.alteracoes_perdidas(item)
+            if perdidas:
+                item["alteracoes"] = pncp.juntar_alteracoes(item["alteracoes"], perdidas)
+
         itens_lista = sorted(itens.values(), key=lambda i: (i.get("encerramento") or "9999"))
         problemas = [s for s in situacao if s["origem"] not in ("nova", "remota") or s["status"] != "ok"]
         fim = agora()
